@@ -2211,6 +2211,133 @@ button {
   background: var(--orange);
 }
 
+/* Kelompok umur */
+.umur-block {
+  margin-top: 56px;
+}
+
+.umur-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.umur-summary-item {
+  padding: 16px 18px;
+  background: var(--sage-light);
+  border-radius: var(--radius-sm);
+}
+
+.umur-summary-item span {
+  display: block;
+  margin-bottom: 6px;
+  color: #8a928e;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+}
+
+.umur-summary-item strong {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.umur-summary-item small {
+  margin-left: 6px;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.umur-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-top: 24px;
+}
+
+.umur-row-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.umur-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--sage-light);
+  color: var(--green);
+  font-size: 15px;
+}
+
+.umur-label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.umur-label strong {
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.umur-label small {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.umur-count {
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.umur-count strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.umur-bar {
+  height: 8px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--sage);
+}
+
+.umur-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--green-2);
+  transition: width 1.1s var(--ease);
+}
+
+.umur-note {
+  margin-top: 16px;
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+@media (max-width: 640px) {
+  .umur-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .umur-count {
+    font-size: 11px;
+  }
+}
+
 .dusun-block {
   margin-top: 56px;
 
