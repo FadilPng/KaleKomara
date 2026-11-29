@@ -14,6 +14,21 @@ let STRUKTUR_DATA = [];
 let POTENSI_DATA = [];
 let STATISTIK_DATA = { totalPenduduk: 0, jumlahKK: 0, lakiLaki: 0, perempuan: 0, luasWilayah: 0, luasSatuan: "hektar", jumlahDusun: 0 };
 let DUSUN_DATA = [];
+let UMUR_DATA = [];
+
+// Kelompok umur standar (seperti monografi desa). Urutan & label
+// dipakai untuk tampilan; jumlahnya dihitung dari tanggal_lahir
+// penduduk lewat RPC get_statistik_umur (lihat 11-statistik-umur.sql).
+const KELOMPOK_UMUR = [
+  { key: "balita", label: "Balita", rentang: "0–4 tahun", icon: "fa-baby", color: "#8fbc94" },
+  { key: "anak", label: "Anak", rentang: "5–9 tahun", icon: "fa-child", color: "#5a9a7a" },
+  { key: "remaja-awal", label: "Remaja awal", rentang: "10–14 tahun", icon: "fa-children", color: "#3a7d5d" },
+  { key: "remaja", label: "Remaja", rentang: "15–19 tahun", icon: "fa-user-graduate", color: "#245748" },
+  { key: "dewasa-muda", label: "Dewasa muda", rentang: "20–39 tahun", icon: "fa-user", color: "#173d32" },
+  { key: "dewasa", label: "Dewasa", rentang: "40–59 tahun", icon: "fa-user-tie", color: "#4a7c59" },
+  { key: "lansia", label: "Lansia", rentang: "60+ tahun", icon: "fa-hand-holding-heart", color: "#d46736" }
+];
+
 let BUDGET_DATA = [];
 let PROFIL_DATA = { wilayah: "", provinsi: "", kecamatan: "", kodePos: "", lead: "", sejarah: "", visi: "", misi: [] };
 let KONTAK_DATA = { alamat: "", alamatDetail: "", telepon: "", jamPelayanan: "", lat: null, lng: null, zoom: 16 };
@@ -96,6 +111,31 @@ async function fetchDusunData() {
   const { data, error } = await supabaseClient.rpc("get_statistik_dusun");
   if (error) { console.error("Gagal memuat data dusun:", error.message); return []; }
   return data.map((row) => ({ nama: row.nama, jumlahPenduduk: Number(row.jumlah_penduduk) || 0 }));
+}
+
+async function fetchUmurData() {
+  if (!supabaseClient) return [];
+
+  const { data, error } = await supabaseClient.rpc("get_statistik_umur");
+
+  if (error || !Array.isArray(data)) {
+    console.error("Gagal memuat statistik umur:", error?.message || "data tidak valid");
+    return [];
+  }
+
+  // Gabungkan hasil RPC dengan daftar kelompok baku supaya semua
+  // kelompok tetap tampil walau jumlahnya 0.
+  const jumlahByKey = new Map(data.map((row) => [row.kelompok_key, Number(row.jumlah) || 0]));
+  const hasil = KELOMPOK_UMUR.map((kelompok) => ({
+    key: kelompok.key,
+    jumlah: jumlahByKey.get(kelompok.key) || 0
+  }));
+
+  // Penduduk tanpa tanggal_lahir (kalau ada) ditampilkan terpisah.
+  const tidakDiketahui = jumlahByKey.get("tidak_diketahui") || 0;
+  if (tidakDiketahui > 0) hasil.push({ key: "tidak_diketahui", jumlah: tidakDiketahui });
+
+  return hasil;
 }
 
 async function fetchProfilData() {
@@ -680,11 +720,72 @@ function renderPotensi() {
   wrap.innerHTML = `<div class="potensi-grid">${POTENSI_DATA.map(potensiCardHtml).join("")}</div>`;
 }
 
+// ---------- Kelompok umur ----------
+function renderUmur(umurList, umurSummary, umurNote) {
+  if (!umurList) return;
+
+  const jumlahByKey = new Map((UMUR_DATA || []).map((item) => [item.key, Number(item.jumlah) || 0]));
+  const totalTerpetakan = KELOMPOK_UMUR.reduce((sum, k) => sum + (jumlahByKey.get(k.key) || 0), 0);
+  const tidakDiketahui = jumlahByKey.get("tidak_diketahui") || 0;
+  const totalSemua = totalTerpetakan + tidakDiketahui;
+  const maks = Math.max(1, ...KELOMPOK_UMUR.map((k) => jumlahByKey.get(k.key) || 0));
+  const persen = (n) => (totalSemua > 0 ? Math.round((n / totalSemua) * 1000) / 10 : 0);
+
+  // Ringkasan: usia muda (0–14), produktif (15–59), lansia (60+).
+  const muda = ["balita", "anak", "remaja-awal"].reduce((s, k) => s + (jumlahByKey.get(k) || 0), 0);
+  const produktif = ["remaja", "dewasa-muda", "dewasa"].reduce((s, k) => s + (jumlahByKey.get(k) || 0), 0);
+  const lansia = jumlahByKey.get("lansia") || 0;
+
+  if (umurSummary) {
+    umurSummary.innerHTML = `
+      <div class="umur-summary-item"><span>Usia muda · 0–14 th</span><strong class="count-value" data-count-end="${muda}">0</strong><small>jiwa · <span class="count-value" data-count-end="${persen(muda)}" data-count-decimals="1" data-count-suffix="%">0%</span></small></div>
+      <div class="umur-summary-item"><span>Usia produktif · 15–59 th</span><strong class="count-value" data-count-end="${produktif}">0</strong><small>jiwa · <span class="count-value" data-count-end="${persen(produktif)}" data-count-decimals="1" data-count-suffix="%">0%</span></small></div>
+      <div class="umur-summary-item"><span>Lansia · 60+ th</span><strong class="count-value" data-count-end="${lansia}">0</strong><small>jiwa · <span class="count-value" data-count-end="${persen(lansia)}" data-count-decimals="1" data-count-suffix="%">0%</span></small></div>`;
+  }
+
+  const barisUmur = (kelompok, jumlah) => {
+    const lebarBar = Math.round((jumlah / maks) * 1000) / 10;
+    return `
+      <div class="umur-row">
+        <div class="umur-row-head">
+          <span class="umur-icon"><i class="fa-solid ${kelompok.icon}" aria-hidden="true"></i></span>
+          <span class="umur-label"><strong>${esc(kelompok.label)}</strong><small>${esc(kelompok.rentang)}</small></span>
+          <span class="umur-count"><strong class="count-value" data-count-end="${jumlah}">0</strong> jiwa · <span class="count-value" data-count-end="${persen(jumlah)}" data-count-decimals="1" data-count-suffix="%">0%</span></span>
+        </div>
+        <div class="umur-bar"><span class="umur-bar-fill" data-width-end="${lebarBar}" style="width:0%; background:${kelompok.color}"></span></div>
+      </div>`;
+  };
+
+  let html = KELOMPOK_UMUR.map((kelompok) => barisUmur(kelompok, jumlahByKey.get(kelompok.key) || 0)).join("");
+
+  if (tidakDiketahui > 0) {
+    html += barisUmur(
+      { label: "Tidak diketahui", rentang: "Tanpa tanggal lahir", icon: "fa-circle-question", color: "#b9c2bb" },
+      tidakDiketahui
+    );
+  }
+
+  umurList.innerHTML = html;
+
+  if (umurNote) {
+    if (tidakDiketahui > 0) {
+      umurNote.hidden = false;
+      umurNote.textContent = `${tidakDiketahui.toLocaleString("id-ID")} jiwa belum memiliki tanggal lahir sehingga belum terpetakan ke kelompok umur.`;
+    } else {
+      umurNote.hidden = true;
+      umurNote.textContent = "";
+    }
+  }
+}
+
 // ---------- Statistik desa ----------
 function renderStatistik() {
   const statGrid = document.getElementById("stat-grid");
   const genderBar = document.getElementById("gender-bar");
   const genderLegend = document.getElementById("gender-legend");
+  const umurList = document.getElementById("umur-list");
+  const umurSummary = document.getElementById("umur-summary");
+  const umurNote = document.getElementById("umur-note");
   const dusunList = document.getElementById("dusun-list");
   if (!statGrid) return;
 
@@ -701,6 +802,8 @@ function renderStatistik() {
   genderLegend.innerHTML = `
       <span><i class="dot-laki"></i> Laki-laki</span>
       <span><i class="dot-perempuan"></i> Perempuan</span>`;
+
+  renderUmur(umurList, umurSummary, umurNote);
 
   dusunList.innerHTML = DUSUN_DATA.map((item) => `
       <div class="dusun-item"><strong>${esc(item.nama)}</strong><span>${item.jumlahPenduduk.toLocaleString("id-ID")} jiwa</span></div>`).join("");
@@ -821,12 +924,13 @@ async function refreshAllData({ showLoading = false } = {}) {
   }
 
   try {
-    [NEWS_DATA, GALLERY_DATA, STRUKTUR_DATA, STATISTIK_DATA, DUSUN_DATA, BUDGET_DATA, PROFIL_DATA, KONTAK_DATA, POTENSI_DATA] = await Promise.all([
+    [NEWS_DATA, GALLERY_DATA, STRUKTUR_DATA, STATISTIK_DATA, DUSUN_DATA, UMUR_DATA, BUDGET_DATA, PROFIL_DATA, KONTAK_DATA, POTENSI_DATA] = await Promise.all([
       fetchNewsData(),
       fetchGalleryData(),
       fetchStrukturData(),
       fetchStatistikData(),
       fetchDusunData(),
+      fetchUmurData(),
       fetchBudgetData(),
       fetchProfilData(),
       fetchKontakData(),
@@ -904,7 +1008,7 @@ async function refreshPotensi() {
 }
 
 async function refreshStatistik() {
-  [STATISTIK_DATA, DUSUN_DATA] = await Promise.all([fetchStatistikData(), fetchDusunData()]);
+  [STATISTIK_DATA, DUSUN_DATA, UMUR_DATA] = await Promise.all([fetchStatistikData(), fetchDusunData(), fetchUmurData()]);
   STATISTIK_DATA.jumlahDusun = DUSUN_DATA.length;
   renderStatistik();
 }
